@@ -61,6 +61,35 @@ class manager {
 
 
     /**
+     * Whether the repository is enabled and visible, so that its images may be used.
+     *
+     * @return bool True if the images may be used.
+     */
+    public static function is_available(): bool {
+        return \core\plugininfo\repository::get_enabled_plugin('imagehub') === \core\plugininfo\repository::REPOSITORY_ON;
+    }
+
+    /**
+     * The images of the repository, for other plugins.
+     *
+     * @return \stdClass[] Records with fileid, title, description and mimetype by file id; empty if not available.
+     */
+    public static function get_images(): array {
+        global $DB;
+        if (!self::is_available()) {
+            return [];
+        }
+        return $DB->get_records_sql(
+            "SELECT h.fileid, h.title, h.description, f.mimetype
+               FROM {repository_imagehub} h
+               JOIN {files} f ON f.id = h.fileid
+              WHERE f.component = :component AND " . $DB->sql_like('f.mimetype', ':mimetype') . "
+           ORDER BY h.fileid",
+            ['component' => 'repository_imagehub', 'mimetype' => 'image/%']
+        );
+    }
+
+    /**
      * Add a file to the repository.
      * @param stored_file $file
      * @param string $filepath The path of the file.
