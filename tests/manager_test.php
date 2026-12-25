@@ -160,4 +160,41 @@ final class manager_test extends \advanced_testcase {
         $this->assertContains('/metadata.json', manager::get_file_report()['files_imported']);
         $this->assertNotContains('/metadata.json', manager::get_file_report()['files_error']);
     }
+
+    /**
+     * Other plugins get the images with their texts, but only while the repository is enabled and visible.
+     *
+     * @covers \repository_imagehub\manager::get_images
+     * @covers \repository_imagehub\manager::is_available
+     */
+    public function test_get_images(): void {
+        global $DB;
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        \core\plugininfo\repository::enable_plugin('imagehub', \core\plugininfo\repository::REPOSITORY_ON);
+        $sourceid = $this->import_zip(['picture.png' => 'png content']);
+        $fileid = (int) $DB->get_field('repository_imagehub', 'fileid', ['source' => $sourceid], MUST_EXIST);
+        $DB->set_field('repository_imagehub', 'title', 'Pizza', ['fileid' => $fileid]);
+        $text = get_file_storage()->create_file_from_string([
+            'contextid' => \context_system::instance()->id,
+            'component' => 'repository_imagehub',
+            'filearea' => 'images',
+            'itemid' => $sourceid,
+            'filepath' => '/',
+            'filename' => 'notes.txt',
+        ], 'No image');
+        $DB->insert_record('repository_imagehub', ['fileid' => $text->get_id(), 'source' => $sourceid, 'title' => 'Notes']);
+
+        $images = manager::get_images();
+        $this->assertSame([$fileid], array_keys($images));
+        $this->assertSame(['Pizza', 'image/png'], [$images[$fileid]->title, $images[$fileid]->mimetype]);
+
+        foreach (
+            [\core\plugininfo\repository::REPOSITORY_OFF, \core\plugininfo\repository::REPOSITORY_DISABLED] as $state
+        ) {
+            \core\plugininfo\repository::enable_plugin('imagehub', $state);
+            $this->assertFalse(manager::is_available());
+            $this->assertSame([], manager::get_images());
+        }
+    }
 }
